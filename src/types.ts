@@ -19,6 +19,36 @@ export interface TabItem {
   data?: unknown;
 }
 
+/** Handed to `TabBarOptions.renderTab`. */
+export interface RenderTabArgs {
+  tab: TabItem;
+  index: number;
+  isActive: boolean;
+}
+
+/**
+ * How a tab bar looks. The press, the measuring, the centring and the
+ * accessibility state stay the package's own whatever is drawn here.
+ *
+ * Keep the object stable — a module constant or a `useMemo` — since the strip
+ * is memoised and a fresh one redraws every tab.
+ */
+export interface TabBarOptions {
+  /** Draws a tab's content in place of the icon and label. */
+  renderTab?: (args: RenderTabArgs) => ReactNode;
+  /** The pressable around each tab. Overrides the default padding. */
+  tabStyle?: StyleProp<ViewStyle>;
+  /**
+   * The bar itself: an inset, rounded corners, a shadow. Its `top`, height
+   * and transform belong to the layout and cannot be set from here.
+   */
+  barStyle?: StyleProp<ViewStyle>;
+  /** The row the tabs scroll in. `flexGrow: 1` lets them share a wide screen. */
+  contentStyle?: StyleProp<ViewStyle>;
+  /** The sliding underline. @default true */
+  showIndicator?: boolean;
+}
+
 export interface ParallaxHeaderTheme {
   /** Page background behind the scrolling body. */
   background: string;
@@ -147,6 +177,16 @@ export interface ParallaxHeaderProps {
    */
   parallaxFactor?: number;
   /**
+   * Draw the hero above the body instead of behind it, so buttons inside it
+   * can be pressed. By default the body's scroller covers the hero and takes
+   * every touch. The hero then travels with the content at full speed —
+   * `parallaxFactor` is ignored, as a slower hero would cover the rows — and is
+   * clipped to its own height. A drag that starts on hero content that takes
+   * touches does not scroll the body.
+   * @default false
+   */
+  headerOnTop?: boolean;
+  /**
    * Where the tab bar comes to rest once collapsed — set this to your safe
    * area top plus any fixed nav bar.
    * @default 0
@@ -167,6 +207,11 @@ export interface ParallaxHeaderProps {
   activeSubTabKey?: string;
   defaultSubTabKey?: string;
   onSubTabChange?: (tab: TabItem, index: number) => void;
+
+  /** Look of the tab bar — pills, icons, an inset card. Keep it stable. */
+  tabBarOptions?: TabBarOptions;
+  /** The same for the sub tab bar. */
+  subTabBarOptions?: TabBarOptions;
 
   // ── Body ────────────────────────────────────────────────────────────────
   children?: ReactNode;
@@ -217,6 +262,12 @@ export interface ParallaxHeaderProps {
    * dependency.
    */
   BannerBackground?: ComponentType<BannerBackgroundProps>;
+  /**
+   * Let the banner take touches while it is showing, for a `renderBanner` with
+   * a button in it. Off, touches pass straight through it.
+   * @default false
+   */
+  bannerInteractive?: boolean;
   onBannerVisibilityChange?: (visible: boolean) => void;
 
   // ── Scrolling ───────────────────────────────────────────────────────────

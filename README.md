@@ -165,6 +165,37 @@ collapsed.
 The gap between them is transparent to touches (`pointerEvents="box-none"`),
 so the hero underneath still takes a swipe.
 
+### Buttons inside the hero
+
+The body's scroller covers the hero by default, so nothing in the hero can be
+pressed. Set `headerOnTop` and the hero is drawn above it instead:
+
+```tsx
+<ParallaxHeader headerOnTop header={<Hero onTagsPress={openTags} />} />
+```
+
+The hero then moves with the content at full speed (`parallaxFactor` is
+ignored), and a drag that starts on it does not scroll the body. Likewise,
+`bannerInteractive` lets a `renderBanner` with a button in it be pressed while
+the banner is showing.
+
+### Your own tab look
+
+`tabBarOptions` and `subTabBarOptions` restyle a bar. The press, the centring
+and the accessibility state stay the package's. Keep the object stable, outside
+the component or in a `useMemo`, or every tab redraws on each render.
+
+```tsx
+const pills: TabBarOptions = {
+  showIndicator: false,
+  tabStyle: { paddingHorizontal: 4 },
+  barStyle: { marginHorizontal: 12, borderRadius: 12 },
+  renderTab: ({ tab, isActive }) => <Pill label={tab.title} on={isActive} />,
+};
+
+<ParallaxHeader tabs={tabs} tabBarOptions={pills} />;
+```
+
 ## Props
 
 ### Header
@@ -177,6 +208,7 @@ so the hero underneath still takes a swipe.
 | `headerLeft`     | `ReactNode` | —       | Pinned left of the top strip — a back button                             |
 | `headerRight`    | `ReactNode` | —       | Pinned right of the same strip — a "more" control                        |
 | `parallaxFactor` | `number`    | `0.5`   | `0` pins the hero, `1` scrolls it at full speed                          |
+| `headerOnTop`    | `boolean`   | `false` | Draw the hero above the body so its buttons can be pressed               |
 | `stickyTopInset` | `number`    | `0`     | Where collapsed chrome rests — safe area + nav bar (see `/safe-area`)    |
 | `tabBarHeight`   | `number`    | `48`    |                                                                          |
 
@@ -189,6 +221,7 @@ so the hero underneath still takes a swipe.
 | `defaultTabKey`                                                       | `string`               | Initial selection when uncontrolled         |
 | `onTabChange`                                                         | `(tab, index) => void` |                                             |
 | `subTabs` / `activeSubTabKey` / `defaultSubTabKey` / `onSubTabChange` |                        | Same shape, second row                      |
+| `tabBarOptions` / `subTabBarOptions`                                  | `TabBarOptions`        | Custom tabs, bar and row styles             |
 
 ### Body and chrome
 
@@ -204,6 +237,7 @@ so the hero underneath still takes a swipe.
 | `bannerHeight`             | `number`                       | Banner height, `48` by default. The pinned tab bar sits directly beneath it |
 | `renderBanner`             | `() => ReactNode`              | Replaces the banner body                                                    |
 | `BannerBackground`         | `ComponentType`                | Pass Expo's `BlurView` for frosted glass                                    |
+| `bannerInteractive`        | `boolean`                      | Let the banner take touches while it shows                                  |
 | `onBannerVisibilityChange` | `(visible) => void`            | Fires on the crossing only                                                  |
 | `theme`                    | `Partial<ParallaxHeaderTheme>` |                                                                             |
 
