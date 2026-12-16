@@ -151,6 +151,12 @@ jobs:
         run: |
           yarn example expo prebuild --platform ios
 
+      # Prebuild skips this when example/ios is already committed.
+      - name: Install pods
+        if: env.turbo_cache_hit != 1
+        working-directory: example/ios
+        run: pod install
+
       - name: Build example for iOS
         run: |
           yarn turbo run build:ios --cache-dir="${{ env.TURBO_CACHE_DIR }}"
