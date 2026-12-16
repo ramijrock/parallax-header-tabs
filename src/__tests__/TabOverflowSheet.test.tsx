@@ -140,4 +140,22 @@ describe('TabOverflowSheet reorder publishing', () => {
       onTabsReorder.mock.calls[0][0].map((tab: TabItem) => tab.key)
     ).toEqual(['t1', 't0', 't2', 't3']);
   });
+
+  it('publishes a dragged order when a tab is selected', () => {
+    const { onTabsReorder, onClose } = renderSheet();
+    layOutRows();
+    dragBy('Tab 0', STEP);
+    fireEvent.press(screen.getByText('Tab 2'));
+    expect(onTabsReorder).toHaveBeenCalledTimes(1);
+    expect(
+      onTabsReorder.mock.calls[0][0].map((tab: TabItem) => tab.key)
+    ).toEqual(['t1', 't0', 't2', 't3']);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('publishes nothing when a tab is selected without a reorder', () => {
+    const { onTabsReorder } = renderSheet();
+    fireEvent.press(screen.getByText('Tab 2'));
+    expect(onTabsReorder).not.toHaveBeenCalled();
+  });
 });
