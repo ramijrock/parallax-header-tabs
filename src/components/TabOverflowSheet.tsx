@@ -177,9 +177,11 @@ export const TabOverflowSheet = ({
   const select = useCallback(
     (tab: TabItem) => {
       onSelect(tab.key);
+      // Selecting closes the sheet too, so it keeps a staged order like `close`.
+      commit(draft);
       onClose();
     },
-    [onSelect, onClose]
+    [onSelect, commit, draft, onClose]
   );
 
   const move = useCallback(
