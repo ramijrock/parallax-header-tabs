@@ -11,14 +11,17 @@ import React, {
 import {
   Animated,
   Easing,
+  I18nManager,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
   type LayoutChangeEvent,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
-import type { ParallaxHeaderTheme, TabItem } from '../types';
+import type { ParallaxHeaderTheme, TabBarOptions, TabItem } from '../types';
 
 export interface TabStripHandle {
   /** Centre a tab horizontally. Silently ignores a tab not yet laid out. */
@@ -35,6 +38,10 @@ export interface TabStripProps {
   leading?: React.ReactNode;
   /** Spread the tabs across the full width instead of scrolling them. */
   fill?: boolean;
+  /** Custom look. Keep it stable, or every tab redraws. */
+  options?: TabBarOptions;
+  /** Over the row's own height and fill. */
+  style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
@@ -43,10 +50,13 @@ const SLIDE_DURATION = 240;
 
 interface TabButtonProps {
   tab: TabItem;
+  index: number;
   isActive: boolean;
   fill?: boolean;
   textColor: string;
   activeTextColor: string;
+  renderTab?: TabBarOptions['renderTab'];
+  tabStyle?: StyleProp<ViewStyle>;
   onSelect: (key: string) => void;
   onMeasure: (key: string, x: number, width: number, active: boolean) => void;
 }
@@ -58,10 +68,13 @@ interface TabButtonProps {
 const TabButton = memo(
   ({
     tab,
+    index,
     isActive,
     fill,
     textColor,
     activeTextColor,
+    renderTab,
+    tabStyle,
     onSelect,
     onMeasure,
   }: TabButtonProps) => (
@@ -74,19 +87,25 @@ const TabButton = memo(
         onMeasure(tab.key, x, width, isActive);
       }}
       onPress={() => onSelect(tab.key)}
-      style={[styles.tab, fill && styles.tabFill]}
+      style={[styles.tab, fill && styles.tabFill, tabStyle]}
     >
-      {isActive ? (tab.activeIcon ?? tab.icon) : tab.icon}
-      <Text
-        numberOfLines={1}
-        style={[
-          styles.label,
-          { color: isActive ? activeTextColor : textColor },
-          (tab.activeIcon ?? tab.icon) ? styles.labelWithIcon : null,
-        ]}
-      >
-        {tab.title}
-      </Text>
+      {renderTab ? (
+        renderTab({ tab, index, isActive })
+      ) : (
+        <>
+          {isActive ? (tab.activeIcon ?? tab.icon) : tab.icon}
+          <Text
+            numberOfLines={1}
+            style={[
+              styles.label,
+              { color: isActive ? activeTextColor : textColor },
+              (tab.activeIcon ?? tab.icon) ? styles.labelWithIcon : null,
+            ]}
+          >
+            {tab.title}
+          </Text>
+        </>
+      )}
     </TouchableOpacity>
   )
 );
@@ -101,7 +120,18 @@ TabButton.displayName = 'TabButton';
 export const TabStrip = memo(
   forwardRef<TabStripHandle, TabStripProps>(
     (
-      { tabs, activeKey, onSelect, theme, height, leading, fill, testID },
+      {
+        tabs,
+        activeKey,
+        onSelect,
+        theme,
+        height,
+        leading,
+        fill,
+        options,
+        style,
+        testID,
+      },
       ref
     ) => {
       const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
@@ -193,7 +223,11 @@ export const TabStrip = memo(
 
       return (
         <View
-          style={[styles.row, { height, backgroundColor: theme.surface }]}
+          style={[
+            styles.row,
+            { height, backgroundColor: theme.surface },
+            style,
+          ]}
           testID={testID}
         >
           {leading}
@@ -203,15 +237,21 @@ export const TabStrip = memo(
             showsHorizontalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             onLayout={onViewportLayout}
-            contentContainerStyle={fill ? styles.fill : undefined}
+            contentContainerStyle={[
+              fill ? styles.fill : undefined,
+              options?.contentStyle,
+            ]}
             style={styles.flex}
           >
-            {tabs.map((tab) => (
+            {tabs.map((tab, index) => (
               <TabButton
                 // Keyed by identity, not position, so a reorder moves rows
                 // instead of recycling the wrong one into place.
                 key={tab.key}
                 tab={tab}
+                index={index}
+                renderTab={options?.renderTab}
+                tabStyle={options?.tabStyle}
                 isActive={tab.key === activeKey}
                 fill={fill}
                 textColor={theme.text}
@@ -222,15 +262,18 @@ export const TabStrip = memo(
             ))}
             {/* Inside the scrollable content, so it tracks the tabs when the
               strip is scrolled without any offset bookkeeping. */}
-            <Animated.View
-              pointerEvents="none"
-              testID={testID ? `${testID}-indicator` : undefined}
-              style={[
-                styles.indicator,
-                barStyle,
-                { transform: [{ translateX }, { scaleX }] },
-              ]}
-            />
+            {options?.showIndicator === false ? null : (
+              <Animated.View
+                pointerEvents="none"
+                testID={testID ? `${testID}-indicator` : undefined}
+                style={[
+                  styles.indicator,
+                  I18nManager.isRTL ? styles.indicatorRtl : styles.indicatorLtr,
+                  barStyle,
+                  { transform: [{ translateX }, { scaleX }] },
+                ]}
+              />
+            )}
           </ScrollView>
         </View>
       );
@@ -253,12 +296,16 @@ const styles = StyleSheet.create({
   },
   tabFill: { flex: 1 },
   label: { fontSize: 14, fontWeight: '500' },
-  labelWithIcon: { marginLeft: 6 },
+  labelWithIcon: { marginStart: 6 },
   indicator: {
     position: 'absolute',
-    left: 0,
     bottom: 0,
     width: 1,
     height: INDICATOR_HEIGHT,
   },
+  // `onLayout` x and `translateX` are both measured from the physical left
+  // edge, in RTL too, so the bar has to start there. `left` will not do: React
+  // Native swaps it to the right in RTL.
+  indicatorLtr: { start: 0 },
+  indicatorRtl: { end: 0 },
 });

@@ -10,6 +10,8 @@ export interface StickyBannerProps {
   theme: ParallaxHeaderTheme;
   renderBanner?: () => React.ReactNode;
   BannerBackground?: React.ComponentType<BannerBackgroundProps>;
+  /** Takes touches, and is read out, only while this is set. */
+  interactive?: boolean;
   testID?: string;
 }
 
@@ -33,6 +35,7 @@ export const StickyBanner = ({
   theme,
   renderBanner,
   BannerBackground,
+  interactive = false,
   testID,
 }: StickyBannerProps) => {
   const body = renderBanner ? (
@@ -56,9 +59,9 @@ export const StickyBanner = ({
   return (
     <Animated.View
       testID={testID}
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+      pointerEvents={interactive ? 'auto' : 'none'}
+      accessibilityElementsHidden={!interactive}
+      importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
       style={[
         styles.container,
         {

@@ -14,5 +14,7 @@ export type {
   ParallaxHeaderHandle,
   ParallaxHeaderProps,
   ParallaxHeaderTheme,
+  RenderTabArgs,
+  TabBarOptions,
   TabItem,
 } from './types';

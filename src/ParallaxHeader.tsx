@@ -61,6 +61,7 @@ export const ParallaxHeader = forwardRef<
       headerLeft,
       headerRight,
       parallaxFactor = 0.5,
+      headerOnTop = false,
       stickyTopInset = 0,
       tabBarHeight = 48,
       bannerHeight = 48,
@@ -75,6 +76,9 @@ export const ParallaxHeader = forwardRef<
       defaultSubTabKey,
       onSubTabChange,
 
+      tabBarOptions,
+      subTabBarOptions,
+
       children,
       footer,
       empty,
@@ -85,6 +89,7 @@ export const ParallaxHeader = forwardRef<
       title,
       renderBanner,
       BannerBackground,
+      bannerInteractive = false,
       onBannerVisibilityChange,
 
       onEndReached,
@@ -160,6 +165,9 @@ export const ParallaxHeader = forwardRef<
     // Latched so each edge fires once: the banner only on a crossing, and
     // `onEndReached` only on a fresh approach to the bottom.
     const bannerShown = useRef(false);
+    // Only followed when the banner takes touches, so every other header is
+    // spared a render at each crossing.
+    const [bannerTouchable, setBannerTouchable] = useState(false);
     const endReached = useRef(false);
 
     const {
@@ -174,14 +182,16 @@ export const ParallaxHeader = forwardRef<
     // been measured, when the distance can legitimately be zero.
     const span = Math.max(1, collapseDistance);
 
+    // On top of the body, a hero slower than the content would cover the rows.
+    const heroFactor = headerOnTop ? 1 : parallaxFactor;
     const heroTranslate = useMemo(
       () =>
         scrollY.interpolate({
           inputRange: [0, span],
-          outputRange: [0, -span * parallaxFactor],
+          outputRange: [0, -span * heroFactor],
           extrapolate: 'clamp',
         }),
-      [scrollY, span, parallaxFactor]
+      [scrollY, span, heroFactor]
     );
 
     // The content's own travel, for anything drawn behind a scroller of your
@@ -207,6 +217,7 @@ export const ParallaxHeader = forwardRef<
       (visible: boolean) => {
         if (bannerShown.current === visible) return;
         bannerShown.current = visible;
+        if (bannerInteractive) setBannerTouchable(visible);
         Animated.timing(bannerProgress, {
           toValue: visible ? 1 : 0,
           duration: BANNER_DURATION,
@@ -217,7 +228,7 @@ export const ParallaxHeader = forwardRef<
         }).start();
         onBannerVisibilityChange?.(visible);
       },
-      [bannerProgress, onBannerVisibilityChange]
+      [bannerProgress, bannerInteractive, onBannerVisibilityChange]
     );
 
     const handleScroll = useCallback(
@@ -366,34 +377,42 @@ export const ParallaxHeader = forwardRef<
       [hasOverflow, openSheet, theme.text]
     );
 
+    const hero = (
+      <Animated.View
+        testID={testID ? `${testID}-hero` : undefined}
+        pointerEvents={headerOnTop ? 'box-none' : 'auto'}
+        style={[
+          styles.hero,
+          headerOnTop && styles.heroOnTop,
+          {
+            height: metrics.heroHeight,
+            transform: [{ translateY: heroTranslate }],
+          },
+        ]}
+      >
+        {/* Measured at its natural height, but never shorter than the
+            configured floor — so hero content that fills its parent (a
+            carousel under `absoluteFill`) covers the whole hero rather than
+            only the part its own content happens to occupy. */}
+        <View
+          onLayout={metrics.onHeaderLayout}
+          collapsable={false}
+          pointerEvents={headerOnTop ? 'box-none' : 'auto'}
+          style={{ minHeight: metrics.heroMinHeight }}
+        >
+          {header}
+        </View>
+      </Animated.View>
+    );
+
     return (
       <View
         style={[styles.root, { backgroundColor: theme.background }, style]}
         testID={testID}
       >
-        {/* The hero is painted first so the body scrolls over it — that is what
+        {/* Painted first by default, so the body scrolls over it — that is what
             lets it travel at its own pace without ever covering content. */}
-        <Animated.View
-          style={[
-            styles.hero,
-            {
-              height: metrics.heroHeight,
-              transform: [{ translateY: heroTranslate }],
-            },
-          ]}
-        >
-          {/* Measured at its natural height, but never shorter than the
-              configured floor — so hero content that fills its parent (a
-              carousel under `absoluteFill`) covers the whole hero rather than
-              only the part its own content happens to occupy. */}
-          <View
-            onLayout={metrics.onHeaderLayout}
-            collapsable={false}
-            style={{ minHeight: metrics.heroMinHeight }}
-          >
-            {header}
-          </View>
-        </Animated.View>
+        {headerOnTop ? null : hero}
 
         {/* Clipped to start where the bars come to rest, and given back in
             padding exactly what the clip takes, so every row lands on the same
@@ -443,13 +462,19 @@ export const ParallaxHeader = forwardRef<
           )}
         </View>
 
+        {/* Over the scroller, where its buttons get the touches. */}
+        {headerOnTop ? hero : null}
+
         {hasTabs ? (
           <Animated.View
             testID={testID ? `${testID}-tab-bar` : undefined}
             style={[
               styles.bar,
+              { backgroundColor: theme.surface },
+              tabBarOptions?.barStyle,
               {
                 top: tabBarTop,
+                height: tabBarHeight + StyleSheet.hairlineWidth,
                 borderBottomColor: theme.border,
                 transform: [{ translateY: barTranslate }],
               },
@@ -463,33 +488,50 @@ export const ParallaxHeader = forwardRef<
               theme={theme}
               height={tabBarHeight}
               leading={overflowButton}
+              options={tabBarOptions}
+              style={styles.strip}
               testID={testID ? `${testID}-tabs` : undefined}
             />
           </Animated.View>
         ) : null}
 
-        {hasSubTabs ? (
-          <Animated.View
-            style={[
-              styles.bar,
-              {
-                top: subTabBarTop,
-                borderBottomColor: theme.border,
-                transform: [{ translateY: barTranslate }],
-              },
-            ]}
-          >
+        {/* Always mounted, and only hidden without sub tabs. Mounted on the tab
+            press instead, it can miss the scroll jump a shorter body causes and
+            stay drawn at the position the header had before it. */}
+        <Animated.View
+          testID={testID ? `${testID}-subtab-bar` : undefined}
+          pointerEvents={hasSubTabs ? 'auto' : 'none'}
+          accessibilityElementsHidden={!hasSubTabs}
+          importantForAccessibility={
+            hasSubTabs ? 'auto' : 'no-hide-descendants'
+          }
+          style={[
+            styles.bar,
+            { backgroundColor: theme.surface },
+            subTabBarOptions?.barStyle,
+            {
+              top: subTabBarTop,
+              height: tabBarHeight + StyleSheet.hairlineWidth,
+              borderBottomColor: theme.border,
+              transform: [{ translateY: barTranslate }],
+            },
+            hasSubTabs ? null : styles.hidden,
+          ]}
+        >
+          {hasSubTabs ? (
             <TabStrip
               tabs={subTabs}
               activeKey={subTabState.activeKey}
               onSelect={subTabState.select}
               theme={theme}
               height={tabBarHeight}
-              fill={subTabs.length <= 3}
+              fill={subTabs.length <= 3 && !subTabBarOptions}
+              options={subTabBarOptions}
+              style={styles.strip}
               testID={testID ? `${testID}-subtabs` : undefined}
             />
-          </Animated.View>
-        ) : null}
+          ) : null}
+        </Animated.View>
 
         {hasBanner ? (
           <StickyBanner
@@ -500,6 +542,7 @@ export const ParallaxHeader = forwardRef<
             theme={theme}
             renderBanner={renderBanner}
             BannerBackground={BannerBackground}
+            interactive={bannerInteractive && bannerTouchable}
             testID={testID ? `${testID}-banner` : undefined}
           />
         ) : null}
@@ -556,6 +599,8 @@ ParallaxHeader.displayName = 'ParallaxHeader';
 const styles = StyleSheet.create({
   root: { flex: 1, overflow: 'hidden' },
   hero: { position: 'absolute', top: 0, left: 0, right: 0 },
+  // In front of the body, content taller than the hero would cover the rows.
+  heroOnTop: { overflow: 'hidden' },
   // `top` comes from the metrics; the clip is what keeps the body off the
   // strip the pinned bars and the banner own.
   body: {
@@ -574,6 +619,10 @@ const styles = StyleSheet.create({
     right: 0,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  // The bar around it has the fill and the height, so a `barStyle` with rounded
+  // corners or padding is not squared off by the row inside.
+  strip: { height: '100%', backgroundColor: 'transparent' },
+  hidden: { opacity: 0, elevation: 0, shadowOpacity: 0 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   // Inside the scroll view, so it still pulls to refresh and the header still
   // collapses over it if the hero is tall enough to leave room.

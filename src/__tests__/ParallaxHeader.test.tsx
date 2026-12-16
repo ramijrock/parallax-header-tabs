@@ -101,11 +101,15 @@ describe('ParallaxHeader', () => {
     const onTabsReorder = jest.fn();
     render(<ParallaxHeader tabs={many} onTabsReorder={onTabsReorder} />);
     fireEvent.press(screen.getByLabelText('Show all tabs'));
-    fireEvent.press(screen.getByLabelText('Move Tab 1 up'));
+    fireEvent(screen.getByLabelText('Reorder Tab 1'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'moveUp' },
+    });
     // Staged while open, published on close — the visible bar never shuffles
     // under the finger.
     expect(onTabsReorder).not.toHaveBeenCalled();
-    fireEvent.press(screen.getByLabelText('Move Tab 1 up'));
+    fireEvent(screen.getByLabelText('Reorder Tab 1'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'moveUp' },
+    });
     expect(onTabsReorder).not.toHaveBeenCalled();
   });
 
@@ -409,6 +413,92 @@ describe('ParallaxHeader', () => {
       expect(screen.getByText('List')).toBeTruthy();
       expect(screen.queryByText('Body')).toBeNull();
     });
+  });
+
+  describe('hero touches', () => {
+    const order = () =>
+      screen
+        .getByTestId('ph')
+        .children.map((node) => (node as { props: any }).props.testID);
+
+    it('draws the hero behind the body by default', () => {
+      render(<ParallaxHeader testID="ph" header={<Text>Hero</Text>} />);
+      expect(order()[0]).toBe('ph-hero');
+    });
+
+    it('draws it after the body, but under the bars, with headerOnTop', () => {
+      render(
+        <ParallaxHeader
+          testID="ph"
+          headerOnTop
+          header={<Text>Hero</Text>}
+          tabs={tabs}
+        />
+      );
+      const ids = order();
+      expect(ids.indexOf('ph-hero')).toBe(1);
+      expect(ids.indexOf('ph-tab-bar')).toBe(2);
+      const hero = screen.getByTestId('ph-hero');
+      expect(hero.props.pointerEvents).toBe('box-none');
+      expect(StyleSheet.flatten(hero.props.style).overflow).toBe('hidden');
+    });
+  });
+
+  it('keeps one sub tab bar mounted as sub tabs come and go', () => {
+    const bar = () =>
+      screen.getByTestId('ph-subtab-bar', { includeHiddenElements: true });
+    const { rerender } = render(<ParallaxHeader testID="ph" tabs={tabs} />);
+    expect(bar().props.pointerEvents).toBe('none');
+    expect(StyleSheet.flatten(bar().props.style).opacity).toBe(0);
+
+    rerender(<ParallaxHeader testID="ph" tabs={tabs} subTabs={subTabs} />);
+    expect(bar().props.pointerEvents).toBe('auto');
+    expect(StyleSheet.flatten(bar().props.style).opacity).toBeUndefined();
+    expect(screen.getByText('Pending')).toBeTruthy();
+  });
+
+  describe('banner touches', () => {
+    const banner = () =>
+      screen.getByTestId('ph-banner', { includeHiddenElements: true });
+    const scrollTo = (y: number) =>
+      fireEvent.scroll(screen.getByTestId('ph-scroll'), {
+        nativeEvent: {
+          contentOffset: { y },
+          contentSize: { height: 2000 },
+          layoutMeasurement: { height: 600 },
+        },
+      });
+
+    it('takes them only while showing, and only when asked to', () => {
+      const { rerender } = render(
+        <ParallaxHeader testID="ph" title="T" bannerInteractive />
+      );
+      expect(banner().props.pointerEvents).toBe('none');
+      scrollTo(400);
+      expect(banner().props.pointerEvents).toBe('auto');
+      scrollTo(0);
+      expect(banner().props.pointerEvents).toBe('none');
+
+      rerender(<ParallaxHeader testID="ph" title="T" />);
+      scrollTo(400);
+      expect(banner().props.pointerEvents).toBe('none');
+    });
+  });
+
+  it('styles the tab bar without giving up its position', () => {
+    render(
+      <ParallaxHeader
+        testID="ph"
+        tabs={tabs}
+        headerHeight={300}
+        tabBarOptions={{ barStyle: { borderRadius: 12, top: 5 } }}
+      />
+    );
+    const style = StyleSheet.flatten(
+      screen.getByTestId('ph-tab-bar').props.style
+    );
+    expect(style.borderRadius).toBe(12);
+    expect(style.top).toBe(300);
   });
 
   it('renders with no tabs at all', () => {
