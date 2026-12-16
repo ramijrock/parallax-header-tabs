@@ -2999,6 +2999,10 @@ __metadata:
   peerDependencies:
     react: "*"
     react-native: "*"
+    react-native-safe-area-context: "*"
+  peerDependenciesMeta:
+    react-native-safe-area-context:
+      optional: true
   languageName: unknown
   linkType: soft
 

@@ -42,7 +42,7 @@
     "!**/.*"
   ],
   "scripts": {
-    "example": "yarn workspace @ramijd/parallax-header-tabs-example start",
+    "example": "yarn workspace @ramijd/parallax-header-tabs-example",
     "clean": "del-cli lib",
     "prepare": "bob build",
     "typecheck": "tsc",
