@@ -1,12 +1,18 @@
-import { createRef } from 'react';
+import { cloneElement, createRef, type ReactElement } from 'react';
 import {
+  Animated,
   Image,
   ScrollView,
   StyleSheet,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import { render, screen, fireEvent, act } from '@testing-library/react-native';
+import {
+  render as mount,
+  screen,
+  fireEvent,
+  act,
+} from '@testing-library/react-native';
 import {
   HeaderCarousel,
   type HeaderCarouselHandle,
@@ -23,18 +29,52 @@ function layOut() {
   });
 }
 
-function settleAt(offset: number) {
+let element: ReactElement;
+
+function render(next: ReactElement) {
+  element = next;
+  return mount(next);
+}
+
+/**
+ * Runs the dots' slide to its end. Animated moves a view without rendering it,
+ * so it takes another render to bring the dots' props up to date.
+ */
+function finishDots() {
+  act(() => jest.advanceTimersByTime(400));
+  screen.rerender(cloneElement(element));
+}
+
+/** The image lands; the dots have only started to follow. */
+function landAt(offset: number) {
   fireEvent(screen.getByTestId('carousel-strip'), 'momentumScrollEnd', {
     nativeEvent: { contentOffset: { x: offset, y: 0 } },
   });
 }
 
-/** The image each drawn dot stands for, in order. */
+function settleAt(offset: number) {
+  landAt(offset);
+  finishDots();
+}
+
+function dotStyle(position: number) {
+  return StyleSheet.flatten(
+    screen.getByTestId(`carousel-dot-${position}`).props.style
+  );
+}
+
+/** The image each dot on show stands for, in order. */
 function dots() {
-  return screen.queryAllByTestId(/^carousel-dot-\d+$/).map((dot) => ({
-    index: Number(dot.props.testID.split('-').pop()),
-    width: StyleSheet.flatten(dot.props.style).width as number,
-  }));
+  return (
+    screen
+      .queryAllByTestId(/^carousel-dot-\d+$/)
+      .map((dot) => ({
+        index: Number(dot.props.testID.split('-').pop()),
+        width: StyleSheet.flatten(dot.props.style).width as number,
+      }))
+      // The neighbours waiting to slide in are mounted at no size.
+      .filter((dot) => dot.width > 0)
+  );
 }
 
 /** The active dot is the wide one; an edge dot with more beyond it is small. */
@@ -43,6 +83,9 @@ function activeDot() {
 }
 
 describe('HeaderCarousel', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
   it('renders one slide per image, sized to the measured width', () => {
     render(<HeaderCarousel images={images} testID="carousel" />);
     layOut();
@@ -139,7 +182,7 @@ describe('HeaderCarousel', () => {
     expect(onIndexChange).toHaveBeenCalledTimes(1);
   });
 
-  it('caps the dots and turns to the next set along a long run', () => {
+  it('caps the dots and slides the window along a long run', () => {
     const many = Array.from({ length: 12 }, (_, i) => `${i}.jpg`);
     render(<HeaderCarousel images={many} testID="carousel" />);
     layOut();
@@ -150,7 +193,7 @@ describe('HeaderCarousel', () => {
 
     settleAt(WIDTH * 6);
 
-    // The middle set, shrunk at both ends.
+    // Centred on the current image, shrunk at both ends.
     expect(dots().map((dot) => dot.index)).toEqual([4, 5, 6, 7, 8]);
     expect(activeDot()).toBe(6);
     expect(dots().map((dot) => dot.width)).toEqual([4, 6, 18, 6, 4]);
@@ -162,25 +205,38 @@ describe('HeaderCarousel', () => {
     expect(activeDot()).toBe(11);
   });
 
-  it.each([7, 8, 9, 10, 11, 12, 16, 23, 40])(
-    'moves the active dot on every swipe through %i images',
-    (count) => {
-      const many = Array.from({ length: count }, (_, i) => `${i}.jpg`);
-      render(<HeaderCarousel images={many} testID="carousel" />);
-      layOut();
+  it('holds the active dot in the middle and slides the others past it', () => {
+    const many = Array.from({ length: 10 }, (_, i) => `${i}.jpg`);
+    render(<HeaderCarousel images={many} testID="carousel" />);
+    layOut();
+    settleAt(WIDTH * 4);
+    const before = [4, 5].map(dotStyle);
 
-      const slots = many.map((_, position) => {
-        settleAt(WIDTH * position);
-        expect(dots()).toHaveLength(5);
-        expect(activeDot()).toBe(position);
-        return dots().findIndex((dot) => dot.index === position);
-      });
+    // Held at its first frame, so the slide can be looked at on its way.
+    let progress!: Animated.Value;
+    const timing = jest.spyOn(Animated, 'timing').mockImplementation(((
+      value: Animated.Value
+    ) => {
+      progress = value;
+      return { start: () => {}, stop: () => {}, reset: () => {} };
+    }) as typeof Animated.timing);
 
-      expect(slots[0]).toBe(0);
-      expect(slots[count - 1]).toBe(4);
-      slots.slice(1).forEach((slot, i) => expect(slot).not.toBe(slots[i]));
-    }
-  );
+    settleAt(WIDTH * 5);
+    // Starts from the row that was on show, so nothing jumps.
+    expect([4, 5].map(dotStyle)).toEqual(before);
+
+    act(() => progress.setValue(4.5));
+    finishDots();
+    // Half way: the one leaving and the one arriving are the same size.
+    expect(dotStyle(4).width).toBe(12);
+    expect(dotStyle(5).width).toBe(12);
+
+    act(() => progress.setValue(5));
+    finishDots();
+    expect(dotStyle(5)).toEqual(before[0]);
+    expect(dots().map((dot) => dot.index)).toEqual([3, 4, 5, 6, 7]);
+    timing.mockRestore();
+  });
 
   it('counts the images once they outnumber the dots', () => {
     const { update } = render(
@@ -190,7 +246,8 @@ describe('HeaderCarousel', () => {
     expect(screen.queryByTestId('carousel-counter')).toBeNull();
 
     const many = Array.from({ length: 12 }, (_, i) => `${i}.jpg`);
-    update(<HeaderCarousel images={many} testID="carousel" />);
+    element = <HeaderCarousel images={many} testID="carousel" />;
+    update(element);
     expect(screen.getByTestId('carousel-counter')).toHaveTextContent('1 / 12');
 
     settleAt(WIDTH * 6);
@@ -217,7 +274,6 @@ describe('HeaderCarousel', () => {
   });
 
   it('advances on its own and wraps to the first image', () => {
-    jest.useFakeTimers();
     const ref = createRef<HeaderCarouselHandle>();
     render(
       <HeaderCarousel
@@ -233,18 +289,18 @@ describe('HeaderCarousel', () => {
     act(() => {
       jest.advanceTimersByTime(1000);
     });
+    finishDots();
     expect(activeDot()).toBe(1);
 
     act(() => {
       jest.advanceTimersByTime(2000);
     });
+    finishDots();
     // Past the end, back to the start rather than off the edge.
     expect(activeDot()).toBe(0);
-    jest.useRealTimers();
   });
 
   it('holds still while a finger is down', () => {
-    jest.useFakeTimers();
     render(
       <HeaderCarousel
         images={images}
@@ -261,6 +317,5 @@ describe('HeaderCarousel', () => {
     });
 
     expect(activeDot()).toBe(0);
-    jest.useRealTimers();
   });
 });

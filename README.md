@@ -311,7 +311,7 @@ import { HeaderCarousel, ParallaxHeader } from '@ramijd/parallax-header-tabs';
 | `initialIndex`                      | `number`                            | `0`               |                                                           |
 | `onIndexChange`                     | `(index) => void`                   | —                 | On a settled slide, not mid-drag                          |
 | `showPagination`                    | `boolean`                           | `true`            | Dots, hidden for a single image                           |
-| `maxDots`                           | `number`                            | `5`               | Longer runs show this many at a time                      |
+| `maxDots`                           | `number`                            | `5`               | Longer runs slide past an active dot held in the middle   |
 | `showCounter`                       | `boolean`                           | auto              | The `3 / 12` pill; on once the images outnumber `maxDots` |
 | `dotColor` / `activeDotColor`       | `string`                            | white-ish / white |                                                           |
 | `paginationStyle`                   | `ViewStyle`                         | —                 | Moves the dot row off the bottom centre                   |
@@ -349,11 +349,11 @@ true in a padded hero, on a split screen and after a rotation. A drag suspends
 autoplay until the finger lifts, and `ref.current?.scrollToIndex(2)` drives it
 by hand.
 
-Twelve images do not mean twelve dots. Past `maxDots` the row shows
-that many at a time: the active dot walks across them, then the next set takes
-over, and the dots at an end with more beyond it are drawn small. The counter pill carries the real
-position, so nothing is lost to the cap. Both sit bottom centre by default —
-move them with `paginationStyle`:
+Twelve images do not mean twelve dots. Past `maxDots` the active dot holds the
+middle and the others slide past it, one per image, until either end of the run
+is reached. The dots at an end with more beyond it are drawn small. The counter
+pill carries the real position, so nothing is lost to the cap. Both sit bottom
+centre by default — move them with `paginationStyle`:
 
 ```tsx
 <HeaderCarousel

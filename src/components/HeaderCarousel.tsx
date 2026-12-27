@@ -3,7 +3,6 @@ import {
   useCallback,
   useEffect,
   useImperativeHandle,
-  useMemo,
   useRef,
   useState,
   type ComponentRef,
@@ -25,6 +24,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
+import { CarouselDots } from './CarouselDots';
 
 /** A remote URL is accepted directly, so the common case needs no wrapper. */
 export type CarouselImage = ImageSourcePropType | string;
@@ -63,9 +63,9 @@ export interface HeaderCarouselProps {
   /** Dots, shown only when there is more than one image. @default true */
   showPagination?: boolean;
   /**
-   * Most dots to draw at once. A longer run is shown this many at a time: the
-   * active dot walks across them, then the next set takes over. The dots at
-   * either end are shrunk to show there is more that way.
+   * Most dots to draw at once. A longer run keeps the active dot in the
+   * middle and slides the others past it, shrinking the dots at either end to
+   * show there is more that way.
    * @default 5
    */
   maxDots?: number;
@@ -102,25 +102,6 @@ const SLIDE_BUFFER = 1;
 
 const toSource = (image: CarouselImage): ImageSourcePropType =>
   typeof image === 'string' ? { uri: image } : image;
-
-/**
- * The dots a long run actually draws: one of a few fixed windows of `maxDots`,
- * spread evenly from the first image to the last. The window holds still while
- * the active dot walks across it, and only turns to the next once the active
- * dot has passed its end. Centring it on the current image instead would leave
- * the active dot parked in the middle for most of the run.
- */
-const dotWindowFor = (index: number, count: number, maxDots: number) => {
-  if (count <= maxDots) return { start: 0, end: count };
-  if (maxDots < 1) return { start: 0, end: 0 };
-  const furthest = count - maxDots;
-  const turns = Math.ceil(count / maxDots) - 1;
-  let start = 0;
-  for (let turn = 1; index >= start + maxDots && turn <= turns; turn++) {
-    start = Math.round((turn * furthest) / turns);
-  }
-  return { start, end: start + maxDots };
-};
 
 /**
  * A paging strip of images for the hero. It lives outside the vertical scroll
@@ -263,11 +244,6 @@ export const HeaderCarousel = forwardRef<
       return () => clearInterval(id);
     }, [autoPlay, count, goTo, interval, loop, width]);
 
-    const dotWindow = useMemo(
-      () => dotWindowFor(index, count, maxDots),
-      [count, index, maxDots]
-    );
-
     const counting = showCounter ?? count > maxDots;
     // The lone image, or nothing when there are several — and `undefined` for
     // an empty list, which draws no picture at all.
@@ -355,27 +331,14 @@ export const HeaderCarousel = forwardRef<
             style={[styles.pagination, paginationStyle]}
             testID={testID ? `${testID}-pagination` : undefined}
           >
-            {images.slice(dotWindow.start, dotWindow.end).map((_, offset) => {
-              const position = dotWindow.start + offset;
-              const isActive = position === index;
-              // The end dots of a window with more beyond it are drawn small,
-              // which is the only cue left once the count is capped.
-              const isEdge =
-                (position === dotWindow.start && dotWindow.start > 0) ||
-                (position === dotWindow.end - 1 && dotWindow.end < count);
-              return (
-                <View
-                  key={position}
-                  testID={testID ? `${testID}-dot-${position}` : undefined}
-                  style={[
-                    styles.dot,
-                    isEdge ? styles.dotEdge : null,
-                    isActive ? styles.dotActive : null,
-                    { backgroundColor: isActive ? activeDotColor : dotColor },
-                  ]}
-                />
-              );
-            })}
+            <CarouselDots
+              count={count}
+              index={index}
+              maxDots={maxDots}
+              dotColor={dotColor}
+              activeDotColor={activeDotColor}
+              testID={testID ? `${testID}-dot` : undefined}
+            />
             {counting ? (
               <View
                 style={[styles.counter, counterStyle]}
@@ -413,9 +376,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: { width: 6, height: 6, borderRadius: 3, marginHorizontal: 3 },
-  dotEdge: { width: 4, height: 4, borderRadius: 2 },
-  dotActive: { width: 18, height: 6, borderRadius: 3 },
   counter: {
     marginLeft: 8,
     paddingHorizontal: 8,
