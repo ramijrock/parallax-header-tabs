@@ -16,6 +16,7 @@ yarn add @ramijd/parallax-header-tabs
 ## Quick start
 
 ```tsx
+import { useState } from 'react';
 import { ParallaxHeader, type TabItem } from '@ramijd/parallax-header-tabs';
 
 const tabs: TabItem[] = [
@@ -196,6 +197,14 @@ const pills: TabBarOptions = {
 <ParallaxHeader tabs={tabs} tabBarOptions={pills} />;
 ```
 
+| Option          | Type                                      |                                                                         |
+| --------------- | ----------------------------------------- | ----------------------------------------------------------------------- |
+| `renderTab`     | `({ tab, index, isActive }) => ReactNode` | Draws a tab in place of its icon and label                              |
+| `tabStyle`      | `ViewStyle`                               | The pressable around each tab                                           |
+| `barStyle`      | `ViewStyle`                               | The bar itself; its `top`, height and transform cannot be set           |
+| `contentStyle`  | `ViewStyle`                               | The row the tabs scroll in; `flexGrow: 1` lets them share a wide screen |
+| `showIndicator` | `boolean`                                 | The sliding underline, `true` by default                                |
+
 ## Props
 
 ### Header
@@ -228,7 +237,7 @@ const pills: TabBarOptions = {
 | Prop                       | Type                           |                                                                             |
 | -------------------------- | ------------------------------ | --------------------------------------------------------------------------- |
 | `children`                 | `ReactNode`                    | Scrolling body                                                              |
-| `footer`                   | `ReactNode`                    | Pinned above the scroll view                                                |
+| `footer`                   | `ReactNode`                    | Pinned to the bottom of the screen, over the body                           |
 | `empty`                    | `boolean`                      | Draw the empty state instead of the body                                    |
 | `emptyText`                | `string`                       | Its message, `No data found` by default                                     |
 | `renderEmpty`              | `() => ReactNode`              | Replaces the empty state entirely                                           |
@@ -239,7 +248,10 @@ const pills: TabBarOptions = {
 | `BannerBackground`         | `ComponentType`                | Pass Expo's `BlurView` for frosted glass                                    |
 | `bannerInteractive`        | `boolean`                      | Let the banner take touches while it shows                                  |
 | `onBannerVisibilityChange` | `(visible) => void`            | Fires on the crossing only                                                  |
-| `theme`                    | `Partial<ParallaxHeaderTheme>` |                                                                             |
+| `theme`                    | `Partial<ParallaxHeaderTheme>` | Colours, see [Theme](#theme)                                                |
+| `style`                    | `ViewStyle`                    | The outermost view                                                          |
+| `onFeedback`               | `() => void`                   | Called on a haptic-worthy interaction; wire it to your haptics              |
+| `testID`                   | `string`                       |                                                                             |
 
 ### Scrolling
 
@@ -252,12 +264,52 @@ const pills: TabBarOptions = {
 
 ### Overflow sheet
 
-| Prop                   | Type                   | Default |                                            |
-| ---------------------- | ---------------------- | ------- | ------------------------------------------ |
-| `overflowThreshold`    | `number`               | `4`     | Show the list button past this many tabs   |
-| `onTabsReorder`        | `(tabs) => void`       | —       | Drag to reorder; published on close        |
-| `renderTabList`        | render prop            | —       | Swap in your own list — drag and drop, say |
-| `overflowSheetOptions` | `OverflowSheetOptions` | —       | Header, Edit order / Save flow, labels     |
+| Prop                   | Type                   | Default |                                                                          |
+| ---------------------- | ---------------------- | ------- | ------------------------------------------------------------------------ |
+| `overflowThreshold`    | `number`               | `4`     | Show the list button past this many tabs                                 |
+| `onTabsReorder`        | `(tabs) => void`       | —       | Drag to reorder; published on close, or on Save with `confirmReorder`    |
+| `renderTabList`        | render prop            | —       | Swap in your own list; gets `{ tabs, activeKey, select, commit, close }` |
+| `overflowSheetOptions` | `OverflowSheetOptions` | —       | Header, Edit order / Save flow, labels                                   |
+
+`overflowSheetOptions` takes:
+
+| Option           | Type                      | Default            |                                                                                                          |
+| ---------------- | ------------------------- | ------------------ | -------------------------------------------------------------------------------------------------------- |
+| `showHeader`     | `boolean`                 | `false`            | A title and a close button above the list                                                                |
+| `confirmReorder` | `boolean`                 | `false`            | Reorder behind "Edit order", published on Save only. Needs `onTabsReorder`; ignored with `renderTabList` |
+| `labels`         | `Partial<TabSheetLabels>` | English            | Every string in the sheet, below                                                                         |
+| `accentColor`    | `string`                  | theme `activeText` | The sheet's buttons                                                                                      |
+| `onAccentColor`  | `string`                  | theme `overlay`    | Text on a filled button                                                                                  |
+
+| Label        | Default                              |
+| ------------ | ------------------------------------ |
+| `title`      | `Tabs`                               |
+| `close`      | `Close`                              |
+| `editOrder`  | `Edit order`                         |
+| `editHint`   | `Drag a tab by its grip to move it.` |
+| `save`       | `Save`                               |
+| `cancel`     | `Cancel`                             |
+| `reorderTab` | ``(title) => `Reorder ${title}` ``   |
+| `gripHint`   | `Drag to move`                       |
+| `moveUp`     | `Move up`                            |
+| `moveDown`   | `Move down`                          |
+
+### Theme
+
+Pass any of these in `theme`; the rest keep their defaults, which are exported
+as `defaultTheme`.
+
+| Key                | Default            |                                                  |
+| ------------------ | ------------------ | ------------------------------------------------ |
+| `background`       | `#ffffff`          | Page behind the scrolling body                   |
+| `surface`          | `#ffffff`          | Tab bar and sub tab bar                          |
+| `text`             | `#6b7280`          | Inactive tab label                               |
+| `activeText`       | `#111827`          | Active tab label                                 |
+| `indicator`        | `#111827`          | Underline that slides to the active tab          |
+| `border`           | `rgba(0,0,0,0.08)` | Hairline under the bars                          |
+| `bannerText`       | `#ffffff`          | Collapsed banner label                           |
+| `bannerBackground` | `rgba(0,0,0,0.55)` | Banner fill, when there is no `BannerBackground` |
+| `overlay`          | `#ffffff`          | Overflow sheet                                   |
 
 ### Ref
 
@@ -316,6 +368,10 @@ import { HeaderCarousel, ParallaxHeader } from '@ramijd/parallax-header-tabs';
 | `dotColor` / `activeDotColor`       | `string`                            | white-ish / white |                                                           |
 | `paginationStyle`                   | `ViewStyle`                         | —                 | Moves the dot row off the bottom centre                   |
 | `counterStyle` / `counterTextStyle` | style                               | —                 | The pill and its label                                    |
+| `resizeMode`                        | `ImageProps['resizeMode']`          | `'cover'`         |                                                           |
+| `children`                          | `ReactNode`                         | —                 | Drawn over the images                                     |
+| `style`                             | `ViewStyle`                         | —                 | The strip itself                                          |
+| `testID`                            | `string`                            | —                 |                                                           |
 
 ### Letting the picture set the header height
 
@@ -341,13 +397,14 @@ instead and the picture decides, uncropped, with no `headerHeight` anywhere:
 </ParallaxHeader>
 ```
 
-| `resizeMode` | `ImageProps['resizeMode']` | `'cover'` | |
-| `children` | `ReactNode` | — | Drawn over the images |
-
 Slide width comes from a measurement rather than `Dimensions`, so paging stays
 true in a padded hero, on a split screen and after a rotation. A drag suspends
 autoplay until the finger lifts, and `ref.current?.scrollToIndex(2)` drives it
 by hand.
+
+Only the current image and its neighbours are mounted at first; the rest load
+as the reader gets near them, so a long gallery does not decode every picture
+up front.
 
 Twelve images do not mean twelve dots. Past `maxDots` the active dot holds the
 middle and the others slide past it, one per image, until either end of the run
@@ -407,6 +464,10 @@ import { Animated } from 'react-native';
 Nothing about the layout changes, because nothing about the layout ever
 depended on the scroller: the hero, the bars and the banner are absolutely
 positioned **siblings** of it, never children. Only what scrolls is swapped.
+
+Besides `scrollProps` and `emptyComponent`, the render prop is given `scrollY`
+(the shared `Animated.Value`), `collapseDistance` and `contentPaddingTop`, for
+a scroller that has to be kept in step by hand.
 
 Four things to keep:
 
