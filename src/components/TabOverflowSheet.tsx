@@ -1,10 +1,4 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import {
   Animated,
   Modal,
@@ -15,13 +9,16 @@ import {
   Text,
   TouchableOpacity,
   View,
-  type LayoutChangeEvent,
 } from 'react-native';
 import type {
+  OverflowSheetOptions,
   ParallaxHeaderProps,
   ParallaxHeaderTheme,
   TabItem,
+  TabSheetLabels,
 } from '../types';
+import { ROW_GAP, useRowDrag } from '../useRowDrag';
+import { defaultSheetLabels, SheetFooter, SheetHeader } from './TabSheetChrome';
 
 export interface TabOverflowSheetProps {
   visible: boolean;
@@ -31,12 +28,12 @@ export interface TabOverflowSheetProps {
   onSelect: (key: string) => void;
   onTabsReorder?: (tabs: TabItem[]) => void;
   renderTabList?: ParallaxHeaderProps['renderTabList'];
+  options?: OverflowSheetOptions;
   theme: ParallaxHeaderTheme;
   onFeedback?: () => void;
 }
 
-const ROW_GAP = 8;
-const SHIFT_DURATION = 150;
+const GRIP_HIT_SLOP = { top: 8, bottom: 8, left: 12, right: 4 };
 
 const sameOrder = (a: TabItem[], b: TabItem[]) =>
   a.length === b.length && a.every((tab, index) => tab.key === b[index]?.key);
@@ -48,14 +45,12 @@ const reorder = (list: TabItem[], from: number, to: number) => {
   return next;
 };
 
-const clamp = (value: number, min: number, max: number) =>
-  Math.min(Math.max(value, min), max);
-
 interface DragHandleProps {
   index: number;
   count: number;
   title: string;
   color: string;
+  labels: TabSheetLabels;
   /** Moves the row by one, for a screen reader, which cannot drag. */
   onStep: (from: number, to: number) => void;
   onStart: (index: number) => void;
@@ -73,6 +68,7 @@ const DragHandle = ({
   count,
   title,
   color,
+  labels,
   onStep,
   onStart,
   onMove,
@@ -102,8 +98,10 @@ const DragHandle = ({
   // actions instead — nothing extra on screen, and the list stays reorderable
   // by VoiceOver and TalkBack.
   const actions = [
-    ...(index > 0 ? [{ name: 'moveUp', label: 'Move up' }] : []),
-    ...(index < count - 1 ? [{ name: 'moveDown', label: 'Move down' }] : []),
+    ...(index > 0 ? [{ name: 'moveUp', label: labels.moveUp }] : []),
+    ...(index < count - 1
+      ? [{ name: 'moveDown', label: labels.moveDown }]
+      : []),
   ];
 
   return (
@@ -111,8 +109,9 @@ const DragHandle = ({
       {...responder.panHandlers}
       accessible
       accessibilityRole="button"
-      accessibilityLabel={`Reorder ${title}`}
-      accessibilityHint="Drag to move"
+      accessibilityLabel={labels.reorderTab(title)}
+      accessibilityHint={labels.gripHint}
+      hitSlop={GRIP_HIT_SLOP}
       accessibilityActions={actions}
       onAccessibilityAction={(event) => {
         const step = event.nativeEvent.actionName === 'moveUp' ? -1 : 1;
@@ -136,7 +135,8 @@ const DragHandle = ({
  *
  * Built on React Native's own Modal, so nothing extra is needed to install
  * this package. Reordering, when enabled, is staged in a working copy and only
- * published on close — the visible bar never rearranges under the finger.
+ * published on close — or, with `confirmReorder`, on Save alone — so the
+ * visible bar never rearranges under the finger.
  * Rows are dragged by the grip on their left, on React Native's own
  * `PanResponder`, so the package stays free of a gesture dependency; a screen
  * reader moves them through the grip's accessibility actions. Hand
@@ -150,16 +150,40 @@ export const TabOverflowSheet = ({
   onSelect,
   onTabsReorder,
   renderTabList,
+  options,
   theme,
   onFeedback,
 }: TabOverflowSheetProps) => {
   const reorderable = typeof onTabsReorder === 'function';
+  // A list of the caller's own brings its own way of editing.
+  const confirms =
+    reorderable && !renderTabList && options?.confirmReorder === true;
+  const showHeader = confirms || options?.showHeader === true;
+  const labels = { ...defaultSheetLabels, ...options?.labels };
+  const accentColor = options?.accentColor ?? theme.activeText;
+  const onAccentColor = options?.onAccentColor ?? theme.overlay;
+
   const [draft, setDraft] = useState<TabItem[]>(tabs);
+  const [isEditing, setIsEditing] = useState(false);
+  const canDrag = confirms ? isEditing : reorderable;
+
+  const drop = useCallback((from: number, to: number) => {
+    setDraft((prev) => reorder(prev, from, to));
+  }, []);
+  const drag = useRowDrag(draft, drop, onFeedback);
+  const { cancel: cancelDrag } = drag;
 
   // Re-seed whenever the sheet opens, so a staged order never outlives it.
-  useEffect(() => {
+  // Before paint, so the last session's order or edit mode never shows.
+  useLayoutEffect(() => {
     if (visible) setDraft(tabs);
   }, [visible, tabs]);
+  useLayoutEffect(() => {
+    if (!visible) return;
+    setIsEditing(false);
+    // Android's back button can close the sheet with a row still in hand.
+    cancelDrag();
+  }, [visible, cancelDrag]);
 
   const commit = useCallback(
     (next: TabItem[]) => {
@@ -170,9 +194,20 @@ export const TabOverflowSheet = ({
   );
 
   const close = useCallback(() => {
+    if (!confirms) commit(draft);
+    onClose();
+  }, [confirms, commit, draft, onClose]);
+
+  const save = () => {
     commit(draft);
     onClose();
-  }, [commit, draft, onClose]);
+  };
+
+  const cancelEditing = () => {
+    cancelDrag();
+    setDraft(tabs);
+    setIsEditing(false);
+  };
 
   const select = useCallback(
     (tab: TabItem) => {
@@ -193,109 +228,6 @@ export const TabOverflowSheet = ({
     [draft.length, onFeedback]
   );
 
-  // ── Drag and drop ──────────────────────────────────────────────────────
-  // The lifted row follows the finger; the rows it passes step aside by one
-  // row. Nothing is reordered until the drop, so a drag is one state change
-  // rather than one per row crossed.
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  // Every row is one line tall, so one measurement spaces them all.
-  const rowHeight = useRef(0);
-  const drag = useRef<{ from: number; hover: number } | null>(null);
-  const dragY = useRef(new Animated.Value(0)).current;
-  const shifts = useRef(new Map<string, Animated.Value>()).current;
-  const [draggingKey, setDraggingKey] = useState<string | null>(null);
-
-  const shiftFor = useCallback(
-    (key: string) => {
-      let value = shifts.get(key);
-      if (!value) {
-        value = new Animated.Value(0);
-        shifts.set(key, value);
-      }
-      return value;
-    },
-    [shifts]
-  );
-
-  const onRowLayout = useCallback((event: LayoutChangeEvent) => {
-    rowHeight.current = event.nativeEvent.layout.height + ROW_GAP;
-  }, []);
-
-  const startDrag = useCallback(
-    (index: number) => {
-      const tab = draftRef.current[index];
-      if (!tab || rowHeight.current <= 0) return;
-      drag.current = { from: index, hover: index };
-      dragY.setValue(0);
-      setDraggingKey(tab.key);
-      onFeedback?.();
-    },
-    [dragY, onFeedback]
-  );
-
-  const moveDrag = useCallback(
-    (dy: number) => {
-      const current = drag.current;
-      const height = rowHeight.current;
-      if (!current || height <= 0) return;
-      const list = draftRef.current;
-      // Held inside the list, so a row cannot be dragged off either end.
-      const y = clamp(
-        dy,
-        -current.from * height,
-        (list.length - 1 - current.from) * height
-      );
-      dragY.setValue(y);
-
-      const hover = clamp(
-        current.from + Math.round(y / height),
-        0,
-        list.length - 1
-      );
-      if (hover === current.hover) return;
-      current.hover = hover;
-      onFeedback?.();
-      list.forEach((tab, index) => {
-        if (index === current.from) return;
-        const toValue =
-          index > current.from && index <= hover
-            ? -height
-            : index < current.from && index >= hover
-              ? height
-              : 0;
-        Animated.timing(shiftFor(tab.key), {
-          toValue,
-          duration: SHIFT_DURATION,
-          useNativeDriver: false,
-        }).start();
-      });
-    },
-    [dragY, onFeedback, shiftFor]
-  );
-
-  const endDrag = useCallback(() => {
-    const current = drag.current;
-    drag.current = null;
-    if (!current) return;
-    if (current.hover !== current.from) {
-      setDraft((prev) => reorder(prev, current.from, current.hover));
-    }
-    setDraggingKey(null);
-  }, []);
-
-  // Zeroed only once the drop has rendered. By then no row is bound to these
-  // values any more, so the reset cannot pull a row back to its old place for
-  // a frame before the new order lands.
-  useLayoutEffect(() => {
-    if (draggingKey !== null) return;
-    dragY.setValue(0);
-    shifts.forEach((value) => {
-      value.stopAnimation();
-      value.setValue(0);
-    });
-  }, [draggingKey, dragY, shifts]);
-
   return (
     <Modal
       visible={visible}
@@ -309,6 +241,20 @@ export const TabOverflowSheet = ({
           style={[styles.card, { backgroundColor: theme.overlay }]}
           onPress={() => {}}
         >
+          {showHeader ? (
+            <SheetHeader
+              labels={labels}
+              theme={theme}
+              accentColor={accentColor}
+              isEditing={isEditing}
+              onEdit={
+                confirms && tabs.length > 1
+                  ? () => setIsEditing(true)
+                  : undefined
+              }
+              onClose={close}
+            />
+          ) : null}
           {renderTabList ? (
             renderTabList({
               tabs: draft,
@@ -319,51 +265,42 @@ export const TabOverflowSheet = ({
             })
           ) : (
             <ScrollView
+              {...drag.scrollProps}
               showsVerticalScrollIndicator={false}
-              scrollEnabled={draggingKey === null}
             >
               {draft.map((tab, index) => {
                 const isActive = tab.key === activeKey;
-                const isDragged = tab.key === draggingKey;
+                const isDragged = tab.key === drag.draggingKey;
                 return (
                   <Animated.View
                     key={tab.key}
-                    onLayout={index === 0 ? onRowLayout : undefined}
+                    onLayout={index === 0 ? drag.onRowLayout : undefined}
                     style={[
                       styles.row,
-                      // Moved only while a drag is live; at rest a row has no
-                      // transform at all, so a drop cannot leave one behind.
-                      draggingKey === null
-                        ? null
-                        : {
-                            transform: [
-                              {
-                                translateY: isDragged
-                                  ? dragY
-                                  : shiftFor(tab.key),
-                              },
-                            ],
-                          },
+                      drag.rowTransform(tab.key),
                       isDragged
                         ? [styles.rowLifted, { backgroundColor: theme.overlay }]
                         : null,
                     ]}
                   >
-                    {reorderable ? (
+                    {canDrag ? (
                       <DragHandle
                         index={index}
                         count={draft.length}
                         title={tab.title}
                         color={theme.text}
                         onStep={move}
-                        onStart={startDrag}
-                        onMove={moveDrag}
-                        onEnd={endDrag}
+                        labels={labels}
+                        onStart={drag.start}
+                        onMove={drag.move}
+                        onEnd={drag.end}
                       />
                     ) : null}
                     <TouchableOpacity
                       accessibilityRole="menuitem"
                       accessibilityState={{ selected: isActive }}
+                      // While editing, a stray tap must not lose the order.
+                      disabled={isEditing}
                       onPress={() => select(tab)}
                       style={[styles.item, { borderColor: theme.border }]}
                     >
@@ -382,6 +319,17 @@ export const TabOverflowSheet = ({
               })}
             </ScrollView>
           )}
+          {isEditing ? (
+            <SheetFooter
+              labels={labels}
+              theme={theme}
+              accentColor={accentColor}
+              onAccentColor={onAccentColor}
+              canSave={!sameOrder(draft, tabs)}
+              onCancel={cancelEditing}
+              onSave={save}
+            />
+          ) : null}
         </Pressable>
       </Pressable>
     </Modal>
