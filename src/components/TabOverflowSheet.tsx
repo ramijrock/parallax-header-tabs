@@ -235,12 +235,17 @@ export const TabOverflowSheet = ({
       animationType="fade"
       onRequestClose={close}
     >
-      <Pressable style={styles.backdrop} onPress={close}>
-        {/* Swallow taps inside the card so only the backdrop dismisses. */}
+      <View style={styles.container}>
+        {/* Behind the card, never around it: iOS will not scroll a list while
+            a view above it holds the touch, and while editing the rows are
+            disabled, so a pressable parent would be the one to take it. */}
         <Pressable
-          style={[styles.card, { backgroundColor: theme.overlay }]}
-          onPress={() => {}}
-        >
+          testID="tab-sheet-backdrop"
+          accessible={false}
+          style={[StyleSheet.absoluteFill, styles.backdrop]}
+          onPress={close}
+        />
+        <View style={[styles.card, { backgroundColor: theme.overlay }]}>
           {showHeader ? (
             <SheetHeader
               labels={labels}
@@ -330,16 +335,16 @@ export const TabOverflowSheet = ({
               onSave={save}
             />
           ) : null}
-        </Pressable>
-      </Pressable>
+        </View>
+      </View>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  backdrop: {
+  backdrop: { backgroundColor: 'rgba(0,0,0,0.45)' },
+  container: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

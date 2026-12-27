@@ -280,3 +280,35 @@ describe('TabOverflowSheet header', () => {
     expect(screen.getByLabelText('Fermer')).toBeTruthy();
   });
 });
+
+describe('TabOverflowSheet touches', () => {
+  // iOS refuses to scroll a list while a view above it holds the touch.
+  it('has nothing around the list that takes a touch while editing', () => {
+    renderSheet(jest.fn(), jest.fn(), {
+      showHeader: true,
+      confirmReorder: true,
+    });
+    fireEvent.press(screen.getByText('Edit order'));
+
+    const takers: unknown[] = [];
+    let node = screen.UNSAFE_getByType(ScrollView).parent;
+    while (node && node.type !== Modal) {
+      if (node.props.onStartShouldSetResponder?.()) takers.push(node.type);
+      if (node.props.onPress) takers.push(node.type);
+      node = node.parent;
+    }
+    expect(node?.type).toBe(Modal);
+    expect(takers).toEqual([]);
+  });
+
+  it('closes on a tap outside the card, and not on one inside it', () => {
+    const { onClose } = renderSheet(jest.fn(), jest.fn(), {
+      showHeader: true,
+      confirmReorder: true,
+    });
+    fireEvent.press(screen.getByText('Tabs'));
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('tab-sheet-backdrop'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
