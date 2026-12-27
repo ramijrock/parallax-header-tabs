@@ -101,6 +101,7 @@ export const ParallaxHeader = forwardRef<
       overflowThreshold = 4,
       onTabsReorder,
       renderTabList,
+      overflowSheetOptions,
 
       theme: themeOverrides,
       style,
@@ -586,6 +587,7 @@ export const ParallaxHeader = forwardRef<
           onSelect={mainTabs.select}
           onTabsReorder={onTabsReorder}
           renderTabList={renderTabList}
+          options={overflowSheetOptions}
           theme={theme}
           onFeedback={onFeedback}
         />

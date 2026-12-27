@@ -1,8 +1,8 @@
-import { Modal } from 'react-native';
+import { Modal, ScrollView } from 'react-native';
 import { act, render, screen, fireEvent } from '@testing-library/react-native';
 import { TabOverflowSheet } from '../components/TabOverflowSheet';
 import { defaultTheme } from '../theme';
-import type { TabItem } from '../types';
+import type { OverflowSheetOptions, TabItem } from '../types';
 
 const tabs: TabItem[] = Array.from({ length: 4 }, (_, i) => ({
   key: `t${i}`,
@@ -13,7 +13,11 @@ const tabs: TabItem[] = Array.from({ length: 4 }, (_, i) => ({
 const ROW = 44;
 const STEP = ROW + 8;
 
-function renderSheet(onTabsReorder = jest.fn(), onClose = jest.fn()) {
+function renderSheet(
+  onTabsReorder = jest.fn(),
+  onClose = jest.fn(),
+  options?: OverflowSheetOptions
+) {
   const utils = render(
     <TabOverflowSheet
       visible
@@ -21,6 +25,7 @@ function renderSheet(onTabsReorder = jest.fn(), onClose = jest.fn()) {
       tabs={tabs}
       onSelect={() => {}}
       onTabsReorder={onTabsReorder}
+      options={options}
       theme={defaultTheme}
     />
   );
@@ -157,5 +162,121 @@ describe('TabOverflowSheet reorder publishing', () => {
     const { onTabsReorder } = renderSheet();
     fireEvent.press(screen.getByText('Tab 2'));
     expect(onTabsReorder).not.toHaveBeenCalled();
+  });
+});
+
+describe('TabOverflowSheet scrolling under a drag', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  /** Two rows fit; the other two are out of view. */
+  function renderShortSheet() {
+    renderSheet();
+    layOutRows();
+    const list = screen.UNSAFE_getByType(ScrollView);
+    fireEvent(list, 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 300, height: STEP * 2 } },
+    });
+  }
+
+  it('carries a row held at the edge to a place that was out of view', () => {
+    renderShortSheet();
+    const handle = handleOf('Tab 0');
+    fireEvent(handle, 'responderGrant', touch(0, 0));
+    fireEvent(handle, 'responderMove', touch(0, STEP * 1.5));
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    fireEvent(handle, 'responderRelease', touch(0, STEP * 1.5));
+    expect(order()).toEqual(['Tab 1', 'Tab 2', 'Tab 3', 'Tab 0']);
+  });
+
+  it('does not scroll for a row held inside the list', () => {
+    renderShortSheet();
+    const handle = handleOf('Tab 0');
+    fireEvent(handle, 'responderGrant', touch(0, 0));
+    fireEvent(handle, 'responderMove', touch(0, STEP));
+    act(() => {
+      jest.advanceTimersByTime(2000);
+    });
+    fireEvent(handle, 'responderRelease', touch(0, STEP));
+    expect(order()).toEqual(['Tab 1', 'Tab 0', 'Tab 2', 'Tab 3']);
+  });
+});
+
+describe('TabOverflowSheet with confirmReorder', () => {
+  const renderConfirming = () =>
+    renderSheet(jest.fn(), jest.fn(), { confirmReorder: true });
+
+  const editAndDrag = () => {
+    fireEvent.press(screen.getByText('Edit order'));
+    layOutRows();
+    dragBy('Tab 0', STEP);
+  };
+
+  it('opens as a plain list, with no grips', () => {
+    renderConfirming();
+    expect(screen.queryByLabelText('Reorder Tab 0')).toBeNull();
+    expect(screen.queryByText('Save')).toBeNull();
+    expect(screen.getByLabelText('Close')).toBeTruthy();
+  });
+
+  it('publishes the new order on Save', () => {
+    const { onTabsReorder, onClose } = renderConfirming();
+    editAndDrag();
+    fireEvent.press(screen.getByText('Save'));
+    expect(
+      onTabsReorder.mock.calls[0][0].map((tab: TabItem) => tab.key)
+    ).toEqual(['t1', 't0', 't2', 't3']);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('has nothing to save until the order changes', () => {
+    const { onTabsReorder, onClose } = renderConfirming();
+    fireEvent.press(screen.getByText('Edit order'));
+    fireEvent.press(screen.getByText('Save'));
+    expect(onTabsReorder).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('drops the new order on Cancel and stays open', () => {
+    const { onTabsReorder, onClose } = renderConfirming();
+    editAndDrag();
+    fireEvent.press(screen.getByText('Cancel'));
+    expect(order()).toEqual(['Tab 0', 'Tab 1', 'Tab 2', 'Tab 3']);
+    expect(onTabsReorder).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('drops the new order when closed any other way', () => {
+    const { onTabsReorder, onClose } = renderConfirming();
+    editAndDrag();
+    fireEvent.press(screen.getByLabelText('Close'));
+    act(() => screen.UNSAFE_getByType(Modal).props.onRequestClose());
+    expect(onTabsReorder).not.toHaveBeenCalled();
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores a tap on a row while editing', () => {
+    const { onClose } = renderConfirming();
+    fireEvent.press(screen.getByText('Edit order'));
+    fireEvent.press(screen.getByText('Tab 2'));
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('TabOverflowSheet header', () => {
+  it('is left out unless asked for', () => {
+    renderSheet();
+    expect(screen.queryByLabelText('Close')).toBeNull();
+  });
+
+  it('shows translated labels', () => {
+    renderSheet(jest.fn(), jest.fn(), {
+      showHeader: true,
+      labels: { title: 'Onglets', close: 'Fermer' },
+    });
+    expect(screen.getByText('Onglets')).toBeTruthy();
+    expect(screen.getByLabelText('Fermer')).toBeTruthy();
   });
 });

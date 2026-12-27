@@ -11,10 +11,12 @@ export type {
 } from './components/HeaderCarousel';
 export type {
   BannerBackgroundProps,
+  OverflowSheetOptions,
   ParallaxHeaderHandle,
   ParallaxHeaderProps,
   ParallaxHeaderTheme,
   RenderTabArgs,
   TabBarOptions,
   TabItem,
+  TabSheetLabels,
 } from './types';
