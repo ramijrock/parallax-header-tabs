@@ -252,11 +252,12 @@ const pills: TabBarOptions = {
 
 ### Overflow sheet
 
-| Prop                | Type             | Default |                                            |
-| ------------------- | ---------------- | ------- | ------------------------------------------ |
-| `overflowThreshold` | `number`         | `4`     | Show the list button past this many tabs   |
-| `onTabsReorder`     | `(tabs) => void` | —       | Drag to reorder; published on close        |
-| `renderTabList`     | render prop      | —       | Swap in your own list — drag and drop, say |
+| Prop                   | Type                   | Default |                                            |
+| ---------------------- | ---------------------- | ------- | ------------------------------------------ |
+| `overflowThreshold`    | `number`               | `4`     | Show the list button past this many tabs   |
+| `onTabsReorder`        | `(tabs) => void`       | —       | Drag to reorder; published on close        |
+| `renderTabList`        | render prop            | —       | Swap in your own list — drag and drop, say |
+| `overflowSheetOptions` | `OverflowSheetOptions` | —       | Header, Edit order / Save flow, labels     |
 
 ### Ref
 
@@ -547,6 +548,24 @@ so there is still no gesture library to install. A screen reader, which
 cannot drag, gets "Move up" and "Move down" actions on the grip instead. The new order is staged while the
 sheet is open and published on close. For a different list altogether —
 `react-native-draggable-flatlist`, say — hand it to `renderTabList`.
+
+To publish a new order only when the user says so, set `confirmReorder`. The
+sheet then opens as a plain list with a close button and an "Edit order"
+button; editing shows the grips with Cancel and Save, and closing without
+saving drops the new order. `showHeader` gives the title and close button on
+their own, and `labels` translates every string:
+
+```tsx
+<ParallaxHeader
+  tabs={tabs}
+  onTabsReorder={saveOrder}
+  overflowSheetOptions={{
+    confirmReorder: true,
+    accentColor: '#24595f',
+    labels: { title: t('tabs'), save: t('save'), cancel: t('cancel') },
+  }}
+/>
+```
 
 ## Migrating from the in-app ParallaxHeader
 

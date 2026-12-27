@@ -49,6 +49,41 @@ export interface TabBarOptions {
   showIndicator?: boolean;
 }
 
+/** Every string in the overflow sheet, for translating it. */
+export interface TabSheetLabels {
+  title: string;
+  /** Read out for the close button, which is drawn as a cross. */
+  close: string;
+  /** The button that starts editing, and the title while it lasts. */
+  editOrder: string;
+  editHint: string;
+  save: string;
+  cancel: string;
+  /** Read out for a row's grip. */
+  reorderTab: (title: string) => string;
+  gripHint: string;
+  /** What a screen reader offers in place of a drag. */
+  moveUp: string;
+  moveDown: string;
+}
+
+export interface OverflowSheetOptions {
+  /** A title and a close button above the list. @default false */
+  showHeader?: boolean;
+  /**
+   * Put reordering behind an "Edit order" button and publish it on Save only;
+   * closing the sheet any other way drops the new order. Brings the header
+   * with it. Needs `onTabsReorder`, and is ignored with `renderTabList`.
+   * @default false
+   */
+  confirmReorder?: boolean;
+  labels?: Partial<TabSheetLabels>;
+  /** The sheet's buttons. Falls back to the theme's `activeText`. */
+  accentColor?: string;
+  /** Text on a filled button. Falls back to the theme's `overlay`. */
+  onAccentColor?: string;
+}
+
 export interface ParallaxHeaderTheme {
   /** Page background behind the scrolling body. */
   background: string;
@@ -300,6 +335,9 @@ export interface ParallaxHeaderProps {
     commit: (tabs: TabItem[]) => void;
     close: () => void;
   }) => ReactNode;
+
+  /** The sheet's header, its Edit order / Save flow, and its strings. */
+  overflowSheetOptions?: OverflowSheetOptions;
 
   // ── Misc ────────────────────────────────────────────────────────────────
   theme?: Partial<ParallaxHeaderTheme>;
