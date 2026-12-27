@@ -63,8 +63,9 @@ export interface HeaderCarouselProps {
   /** Dots, shown only when there is more than one image. @default true */
   showPagination?: boolean;
   /**
-   * Most dots to draw at once. A longer run slides a window of this many
-   * along, shrinking the dots at either end to show there is more that way.
+   * Most dots to draw at once. A longer run is shown this many at a time: the
+   * active dot walks across them, then the next set takes over. The dots at
+   * either end are shrunk to show there is more that way.
    * @default 5
    */
   maxDots?: number;
@@ -101,6 +102,25 @@ const SLIDE_BUFFER = 1;
 
 const toSource = (image: CarouselImage): ImageSourcePropType =>
   typeof image === 'string' ? { uri: image } : image;
+
+/**
+ * The dots a long run actually draws: one of a few fixed windows of `maxDots`,
+ * spread evenly from the first image to the last. The window holds still while
+ * the active dot walks across it, and only turns to the next once the active
+ * dot has passed its end. Centring it on the current image instead would leave
+ * the active dot parked in the middle for most of the run.
+ */
+const dotWindowFor = (index: number, count: number, maxDots: number) => {
+  if (count <= maxDots) return { start: 0, end: count };
+  if (maxDots < 1) return { start: 0, end: 0 };
+  const furthest = count - maxDots;
+  const turns = Math.ceil(count / maxDots) - 1;
+  let start = 0;
+  for (let turn = 1; index >= start + maxDots && turn <= turns; turn++) {
+    start = Math.round((turn * furthest) / turns);
+  }
+  return { start, end: start + maxDots };
+};
 
 /**
  * A paging strip of images for the hero. It lives outside the vertical scroll
@@ -243,17 +263,10 @@ export const HeaderCarousel = forwardRef<
       return () => clearInterval(id);
     }, [autoPlay, count, goTo, interval, loop, width]);
 
-    // The dots a long run actually draws: a window of `maxDots` centred on the
-    // current image, pinned once it reaches either end so it never runs past
-    // the run.
-    const dotWindow = useMemo(() => {
-      if (count <= maxDots) return { start: 0, end: count };
-      const start = Math.min(
-        Math.max(index - Math.floor(maxDots / 2), 0),
-        count - maxDots
-      );
-      return { start, end: start + maxDots };
-    }, [count, index, maxDots]);
+    const dotWindow = useMemo(
+      () => dotWindowFor(index, count, maxDots),
+      [count, index, maxDots]
+    );
 
     const counting = showCounter ?? count > maxDots;
     // The lone image, or nothing when there are several — and `undefined` for

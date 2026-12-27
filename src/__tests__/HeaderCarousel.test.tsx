@@ -139,7 +139,7 @@ describe('HeaderCarousel', () => {
     expect(onIndexChange).toHaveBeenCalledTimes(1);
   });
 
-  it('caps the dots and slides the window along a long run', () => {
+  it('caps the dots and turns to the next set along a long run', () => {
     const many = Array.from({ length: 12 }, (_, i) => `${i}.jpg`);
     render(<HeaderCarousel images={many} testID="carousel" />);
     layOut();
@@ -150,7 +150,7 @@ describe('HeaderCarousel', () => {
 
     settleAt(WIDTH * 6);
 
-    // Centred on the current image, shrunk at both ends.
+    // The middle set, shrunk at both ends.
     expect(dots().map((dot) => dot.index)).toEqual([4, 5, 6, 7, 8]);
     expect(activeDot()).toBe(6);
     expect(dots().map((dot) => dot.width)).toEqual([4, 6, 18, 6, 4]);
@@ -161,6 +161,26 @@ describe('HeaderCarousel', () => {
     expect(dots().map((dot) => dot.index)).toEqual([7, 8, 9, 10, 11]);
     expect(activeDot()).toBe(11);
   });
+
+  it.each([7, 8, 9, 10, 11, 12, 16, 23, 40])(
+    'moves the active dot on every swipe through %i images',
+    (count) => {
+      const many = Array.from({ length: count }, (_, i) => `${i}.jpg`);
+      render(<HeaderCarousel images={many} testID="carousel" />);
+      layOut();
+
+      const slots = many.map((_, position) => {
+        settleAt(WIDTH * position);
+        expect(dots()).toHaveLength(5);
+        expect(activeDot()).toBe(position);
+        return dots().findIndex((dot) => dot.index === position);
+      });
+
+      expect(slots[0]).toBe(0);
+      expect(slots[count - 1]).toBe(4);
+      slots.slice(1).forEach((slot, i) => expect(slot).not.toBe(slots[i]));
+    }
+  );
 
   it('counts the images once they outnumber the dots', () => {
     const { update } = render(
